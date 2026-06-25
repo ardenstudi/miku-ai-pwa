@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MIKU-AI">
+<meta name="theme-color" content="#030610">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>MIKU-AI</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --cyan: #00f5ff;
+    --pink: #ff2d9b;
+    --yellow: #ffe600;
+    --dark: #030610;
+    --panel: #070d1c;
+    --panel2: #0a1228;
+    --text: #d0f0ff;
+    --muted: #3a6a8a;
+    --cyan-glow: rgba(0,245,255,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--dark);
+    min-height: 100dvh;
+    font-family: 'Noto Sans KR', sans-serif;
+    color: var(--text);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  #bgCanvas {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+  }
+
+  /* 상단 */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px;
+    padding-top: max(12px, env(safe-area-inset-top));
+    background: rgba(7,13,28,0.95);
+    border-bottom: 1px solid rgba(0,245,255,0.12);
+    flex-shrink: 0; position: relative; z-index: 10;
+    backdrop-filter: blur(10px);
+  }
+  .header h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 14px; font-weight: 900;
+    color: var(--cyan); letter-spacing: 3px;
+    text-shadow: 0 0 10px var(--cyan-glow);
+  }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .online-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); animation: blink 1.8s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .settings-btn { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px; }
+
+  /* Live2D */
+  .live2d-section {
+    flex: 1; position: relative; z-index: 5;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 0;
+  }
+  #live2dCanvas { display: block; }
+
+  .l2d-loading {
+    position: absolute; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+  }
+  .spin { width: 40px; height: 40px; border: 2px solid rgba(0,245,255,0.2); border-top-color: var(--cyan); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .l2d-loading p { font-size: 11px; color: var(--muted); font-family: monospace; }
+
+  /* 말풍선 */
+  .bubble-wrap { padding: 0 14px; margin-top: 8px; flex-shrink: 0; z-index: 10; position: relative; min-height: 56px; }
+  .bubble {
+    background: rgba(7,13,28,0.92);
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 14px; padding: 10px 14px;
+    font-size: 13px; line-height: 1.65;
+    max-height: 80px; overflow-y: auto;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    backdrop-filter: blur(8px);
+  }
+  .bubble.active { border-color: rgba(0,245,255,0.4); box-shadow: 0 0 16px rgba(0,245,255,0.08); }
+
+  /* 액션바 */
+  .action-bar {
+    display: flex; gap: 5px; padding: 8px 14px 5px;
+    overflow-x: auto; flex-shrink: 0; z-index: 10; position: relative;
+  }
+  .action-bar::-webkit-scrollbar { display: none; }
+  .action-btn {
+    flex-shrink: 0;
+    background: rgba(0,245,255,0.05);
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 20px; color: rgba(0,245,255,0.8);
+    font-size: 11px; padding: 6px 12px;
+    cursor: pointer; white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .action-btn:active { background: rgba(0,245,255,0.15); }
+  .action-btn.on { background: rgba(0,245,255,0.15); border-color: var(--cyan); color: var(--cyan); }
+
+  /* 입력 */
+  .input-area {
+    display: flex; gap: 8px; padding: 8px 14px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    background: rgba(7,13,28,0.95);
+    border-top: 1px solid rgba(0,245,255,0.1);
+    flex-shrink: 0; z-index: 10; position: relative;
+    backdrop-filter: blur(10px);
+  }
+  .input-area input {
+    flex: 1; background: rgba(10,18,40,0.8);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 22px; color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px; padding: 10px 16px; outline: none;
+    transition: all 0.2s;
+  }
+  .input-area input:focus { border-color: var(--cyan); }
+  .input-area input::placeholder { color: var(--muted); }
+  .send-btn {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--cyan), #00c8d4);
+    border: none; border-radius: 50%;
+    color: var(--dark); font-size: 16px; font-weight: 900;
+    cursor: pointer; flex-shrink: 0;
+    box-shadow: 0 0 14px rgba(0,245,255,0.3);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .send-btn:active { transform: scale(0.93); }
+  .send-btn:disabled { background: #0a2a2a; color: #0a4a4a; box-shadow: none; }
+
+  /* 패널 */
+  .panel { display: none; position: fixed; inset: 0; background: rgba(3,6,16,0.98); flex-direction: column; z-index: 100; }
+  .panel.show { display: flex; }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    background: rgba(7,13,28,0.9);
+    border-bottom: 1px solid rgba(0,245,255,0.12);
+  }
+  .panel-title { font-family: 'Orbitron', monospace; font-size: 11px; color: var(--cyan); letter-spacing: 2px; }
+  .panel-close { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; padding: 4px; }
+  .panel-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+  .g-btn { width: 100%; padding: 13px; border: none; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+  .g-btn.primary { background: linear-gradient(135deg, var(--cyan), #00c8d4); color: var(--dark); }
+  .g-btn.secondary { background: rgba(0,245,255,0.08); border: 1px solid rgba(0,245,255,0.2); color: var(--cyan); }
+  .g-btn.danger { background: rgba(255,45,155,0.08); border: 1px solid rgba(255,45,155,0.2); color: var(--pink); }
+  .g-input { width: 100%; background: rgba(10,18,40,0.8); border: 1px solid rgba(0,245,255,0.2); border-radius: 12px; color: var(--text); font-size: 14px; padding: 12px 14px; outline: none; }
+  .g-input:focus { border-color: var(--cyan); }
+  .g-desc { color: var(--muted); font-size: 12px; line-height: 1.8; text-align: center; }
+  .section-label { font-size: 10px; color: var(--cyan); font-family: monospace; letter-spacing: 1px; margin-bottom: 4px; }
+
+  /* 일정 */
+  .sch-item { display: flex; align-items: center; gap: 8px; background: rgba(10,18,40,0.6); border: 1px solid rgba(0,245,255,0.1); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .sch-item.done { opacity: 0.4; }
+  .sch-item.done .sch-text { text-decoration: line-through; }
+  .sch-check { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--cyan); background: none; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--cyan); }
+  .sch-check.done { background: var(--cyan); color: var(--dark); }
+  .sch-text { flex: 1; }
+  .sch-time { font-size: 10px; color: var(--cyan); font-family: monospace; }
+  .sch-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 0 4px; }
+
+  /* API 설정 */
+  .setup { display: none; position: fixed; inset: 0; background: var(--dark); flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px; z-index: 200; }
+  .setup.show { display: flex; }
+  .setup-icon { font-size: 56px; }
+  .setup-title { font-family: 'Orbitron', monospace; color: var(--cyan); font-size: 20px; font-weight: 900; text-shadow: 0 0 16px var(--cyan-glow); letter-spacing: 3px; }
+  .setup-desc { color: var(--muted); font-size: 13px; text-align: center; line-height: 1.8; }
+  .setup-input { width: 100%; background: rgba(10,18,40,0.8); border: 1px solid rgba(0,245,255,0.3); border-radius: 22px; color: var(--text); font-size: 14px; padding: 13px 18px; outline: none; }
+  .setup-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--cyan), #00c8d4); color: var(--dark); border: none; border-radius: 22px; font-size: 16px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<!-- 설정 -->
+<div class="setup" id="setup">
+  <div class="setup-icon">🎤</div>
+  <div class="setup-title">MIKU-AI</div>
+  <div class="setup-desc">Anthropic API 키를 입력해줘~<br>한 번만 하면 다음부턴 자동!</div>
+  <input class="setup-input" type="password" id="apiKeyInput" placeholder="sk-ant-..." />
+  <button class="setup-btn" onclick="saveApiKey()">⚡ 연결하기</button>
+</div>
+
+<!-- 일정 패널 -->
+<div class="panel" id="schedulePanel">
+  <div class="panel-header">
+    <div class="panel-title">📅 SCHEDULE</div>
+    <button class="panel-close" onclick="toggleSchedule()">✕</button>
+  </div>
+  <div class="panel-body">
+    <div style="display:flex;gap:8px">
+      <input class="g-input" type="text" id="schText" placeholder="일정 입력..." style="flex:1" />
+      <input class="g-input" type="time" id="schTime" style="width:100px;flex:none" />
+      <button class="g-btn primary" style="width:44px;padding:0" onclick="addSchedule()">+</button>
+    </div>
+    <div id="schList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div>
+
+<!-- 설정 패널 -->
+<div class="panel" id="settingsPanel">
+  <div class="panel-header">
+    <div class="panel-title">⚙️ SETTINGS</div>
+    <button class="panel-close" onclick="toggleSettings()">✕</button>
+  </div>
+  <div class="panel-body">
+    <div class="section-label">이름 설정</div>
+    <div style="display:flex;gap:8px">
+      <input class="g-input" type="text" id="nameInput" placeholder="이름..." style="flex:1" />
+      <button class="g-btn primary" style="width:70px;padding:0" onclick="saveName()">저장</button>
+    </div>
+    <div class="section-label">API 키 변경</div>
+    <input class="g-input" type="password" id="newApiKey" placeholder="sk-ant-..." />
+    <button class="g-btn primary" onclick="saveNewApiKey()">변경</button>
+    <div style="margin-top:8px"></div>
+    <button class="g-btn danger" onclick="resetAll()">🗑️ 전체 초기화</button>
+  </div>
+</div>
+
+<!-- 헤더 -->
+<div class="header">
+  <h1>MIKU-AI</h1>
+  <div class="header-right">
+    <div class="online-dot"></div>
+    <button class="settings-btn" onclick="toggleSettings()">⚙️</button>
+  </div>
+</div>
+
+<!-- Live2D -->
+<div class="live2d-section" id="live2dSection">
+  <div class="l2d-loading" id="l2dLoading">
+    <div class="spin"></div>
+    <p>MIKU LOADING...</p>
+  </div>
+  <canvas id="live2dCanvas"></canvas>
+</div>
+
+<!-- 말풍선 -->
+<div class="bubble-wrap">
+  <div class="bubble" id="bubble">안녕~ 말 걸어봐! 🎤</div>
+</div>
+
+<!-- 액션바 -->
+<div class="action-bar">
+  <button class="action-btn" id="autoBtn" onclick="toggleAutoScan()">⏱ 자동감시 OFF</button>
+  <button class="action-btn" onclick="toggleSchedule()">📅 일정</button>
+  <button class="action-btn" id="ttsBtn" onclick="toggleTTS()">🔊 ON</button>
+  <button class="action-btn" onclick="clearHistory()">🗑️ 기록</button>
+</div>
+
+<!-- 입력 -->
+<div class="input-area">
+  <input type="text" id="msgInput" placeholder="말 걸어봐..." />
+  <button class="send-btn" id="sendBtn" onclick="send()">▶</button>
+</div>
+
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.2/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+
+<script>
+// 파티클
+const bgCanvas = document.getElementById('bgCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+function resizeBg() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+resizeBg(); window.addEventListener('resize', resizeBg);
+const particles = Array.from({length:30}, () => ({
+  x:Math.random()*window.innerWidth, y:Math.random()*window.innerHeight,
+  r:Math.random()*1.5+0.3, vx:(Math.random()-0.5)*0.3, vy:(Math.random()-0.5)*0.3,
+  alpha:Math.random()*0.4+0.1, color:Math.random()>0.7?'255,45,155':'0,245,255'
+}));
+function drawBg() {
+  bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+  particles.forEach(p=>{
+    p.x+=p.vx; p.y+=p.vy;
+    if(p.x<0)p.x=bgCanvas.width; if(p.x>bgCanvas.width)p.x=0;
+    if(p.y<0)p.y=bgCanvas.height; if(p.y>bgCanvas.height)p.y=0;
+    bgCtx.beginPath(); bgCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    bgCtx.fillStyle=`rgba(${p.color},${p.alpha})`; bgCtx.fill();
+  });
+  requestAnimationFrame(drawBg);
+}
+drawBg();
+
+// 변수
+const bubble = document.getElementById('bubble');
+const msgInput = document.getElementById('msgInput');
+const sendBtn = document.getElementById('sendBtn');
+const autoBtn = document.getElementById('autoBtn');
+const ttsBtn  = document.getElementById('ttsBtn');
+
+let apiKey = localStorage.getItem('miku_api_key') || '';
+let history = JSON.parse(localStorage.getItem('miku_history') || '[]');
+let bubbleTimer = null;
+let autoScanOn = false, autoScanInterval = null;
+let schedules = JSON.parse(localStorage.getItem('miku_schedules') || '[]');
+let ttsOn = localStorage.getItem('miku_tts') !== 'off';
+let userName = localStorage.getItem('miku_username') || '아랑';
+let live2dModel = null;
+const VOICE_ID = 2;
+
+ttsBtn.textContent = ttsOn ? '🔊 ON' : '🔇 OFF';
+if (!apiKey) document.getElementById('setup').classList.add('show');
+else setTimeout(() => setBubble(`안녕~ ${userName}! 말 걸어봐 🎤`), 800);
+
+// Live2D
+async function initLive2D() {
+  try {
+    const section = document.getElementById('live2dSection');
+    const w = section.clientWidth || 390;
+    const h = section.clientHeight || 400;
+
+    const app = new PIXI.Application({
+      view: document.getElementById('live2dCanvas'),
+      width: w, height: h,
+      backgroundAlpha: 0,
+      antialias: true,
+      autoDensity: true,
+      resolution: window.devicePixelRatio || 1,
+    });
+
+    const model = await PIXI.live2d.Live2DModel.from('live2d/miku.model3.json', { autoInteract: false });
+    live2dModel = model;
+    app.stage.addChild(model);
+
+    const scale = 0.28;
+    model.scale.set(scale);
+    app.ticker.addOnce(() => {
+      model.x = (w - model.width) / 2;
+      model.y = (h - model.height) / 2;
+    });
+
+    document.getElementById('l2dLoading').style.display = 'none';
+    try { model.motion('idle'); } catch(e) {}
+    model.on('hit', (areas) => {
+      try {
+        if (areas.includes('head')) model.expression();
+        if (areas.includes('body')) model.motion('tap_body');
+      } catch(e) {}
+    });
+  } catch(e) {
+    document.getElementById('l2dLoading').innerHTML = '<p style="color:#ff2d9b">모델 로드 실패 😅</p>';
+  }
+}
+initLive2D();
+
+function setEmotion(name) {
+  if (!live2dModel) return;
+  try {
+    switch(name) {
+      case 'happy':     live2dModel.motion('tap_body'); break;
+      case 'surprised': live2dModel.motion('flick_head'); break;
+      case 'thinking':  live2dModel.expression('exp_02'); break;
+      default:          live2dModel.motion('idle'); break;
+    }
+  } catch(e) {}
+}
+
+// 기본
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (!key.startsWith('sk-ant-')) { alert('올바른 키를 입력해줘!'); return; }
+  apiKey = key; localStorage.setItem('miku_api_key', key);
+  document.getElementById('setup').classList.remove('show');
+  setBubble(`연결됐어~ ${userName}! 뭐든 물어봐 ⚡`);
+}
+
+function setBubble(text, duration=5000) {
+  bubble.innerHTML = text; bubble.classList.add('active');
+  if (bubbleTimer) clearTimeout(bubbleTimer);
+  if (duration > 0) bubbleTimer = setTimeout(() => bubble.classList.remove('active'), duration);
+}
+
+// TTS
+async function speak(text) {
+  if (!ttsOn || !text) return;
+  try {
+    const q = await fetch(`http://localhost:50021/audio_query?text=${encodeURIComponent(text)}&speaker=${VOICE_ID}`, {method:'POST'});
+    if (!q.ok) throw new Error();
+    const query = await q.json();
+    query.speedScale=1.1; query.pitchScale=0.05;
+    const s = await fetch(`http://localhost:50021/synthesis?speaker=${VOICE_ID}`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(query)});
+    const url = URL.createObjectURL(await s.blob());
+    const a = new Audio(url); a.play(); a.onended=()=>URL.revokeObjectURL(url);
+  } catch {
+    const u = new SpeechSynthesisUtterance(text); u.lang='ko-KR'; u.pitch=1.8;
+    window.speechSynthesis.speak(u);
+  }
+}
+function toggleTTS() {
+  ttsOn=!ttsOn; localStorage.setItem('miku_tts',ttsOn?'on':'off');
+  ttsBtn.textContent=ttsOn?'🔊 ON':'🔇 OFF';
+}
+
+// 일정
+function toggleSchedule() { document.getElementById('schedulePanel').classList.toggle('show'); renderSchedules(); }
+function addSchedule() {
+  const text=document.getElementById('schText').value.trim(), time=document.getElementById('schTime').value;
+  if(!text) return;
+  schedules.push({id:Date.now(),text,time,done:false,alerted:false});
+  localStorage.setItem('miku_schedules',JSON.stringify(schedules));
+  document.getElementById('schText').value=''; document.getElementById('schTime').value='';
+  renderSchedules(); setBubble(`"${text}" 기억해둘게~ 📅`);
+}
+function toggleDone(id) { schedules=schedules.map(s=>s.id===id?{...s,done:!s.done}:s); localStorage.setItem('miku_schedules',JSON.stringify(schedules)); renderSchedules(); }
+function deleteSchedule(id) { schedules=schedules.filter(s=>s.id!==id); localStorage.setItem('miku_schedules',JSON.stringify(schedules)); renderSchedules(); }
+function renderSchedules() {
+  const list=document.getElementById('schList');
+  if(!schedules.length){list.innerHTML='<div style="color:var(--muted);text-align:center;padding:20px">일정 없어~ 추가해봐!</div>';return;}
+  list.innerHTML=schedules.map(s=>`<div class="sch-item ${s.done?'done':''}">
+    <button class="sch-check ${s.done?'done':''}" onclick="toggleDone(${s.id})">${s.done?'✓':''}</button>
+    <div class="sch-text">${s.text}</div>
+    ${s.time?`<div class="sch-time">${s.time}</div>`:''}
+    <button class="sch-del" onclick="deleteSchedule(${s.id})">✕</button>
+  </div>`).join('');
+}
+function checkAlerts() {
+  const now=new Date(), cur=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  schedules.forEach(s=>{
+    if(s.time===cur&&!s.done&&!s.alerted){
+      s.alerted=true; localStorage.setItem('miku_schedules',JSON.stringify(schedules));
+      setEmotion('surprised'); setBubble(`⏰ <b>${s.text}</b> 시간이야!!`,0);
+      speak(`${s.text} 時間だよ！`);
+      setTimeout(()=>{setEmotion('idle');bubble.classList.remove('active');},8000);
+    }
+  });
+}
+setInterval(checkAlerts,60000); checkAlerts();
+document.getElementById('schText').addEventListener('keydown',e=>{if(e.key==='Enter')addSchedule();});
+
+// 설정
+function toggleSettings() {
+  const p=document.getElementById('settingsPanel'); p.classList.toggle('show');
+  if(p.classList.contains('show')) document.getElementById('nameInput').value=userName;
+}
+function saveName() {
+  const n=document.getElementById('nameInput').value.trim(); if(!n) return;
+  userName=n; localStorage.setItem('miku_username',n);
+  setBubble(`이제부터 ${n}이라고 부를게~ 😊`); toggleSettings();
+}
+function saveNewApiKey() {
+  const k=document.getElementById('newApiKey').value.trim();
+  if(!k.startsWith('sk-ant-')){alert('올바른 키를 입력해줘!');return;}
+  apiKey=k; localStorage.setItem('miku_api_key',k);
+  setBubble("API 키 변경됐어~ ⚡"); toggleSettings();
+}
+function resetAll() {
+  if(!confirm('전체 초기화할까요?')) return;
+  localStorage.clear(); location.reload();
+}
+function clearHistory() {
+  if(!confirm('대화 기록을 지울까요?')) return;
+  history=[]; localStorage.removeItem('miku_history');
+  setBubble("기록 지웠어~ 새로 시작하자! ✨");
+}
+
+// 자동 감시 (모바일은 화면 캡처 불가 — 주기적 안부 멘트로 대체)
+const idleLines = ["뭐해~?","심심하다~","말 걸어봐! 🎤","나 여기 있어~","오늘 할 일 다 했어?"];
+function toggleAutoScan() {
+  autoScanOn=!autoScanOn;
+  if(autoScanOn){
+    autoBtn.textContent='⏱ 자동감시 ON'; autoBtn.classList.add('on');
+    autoScanInterval=setInterval(()=>setBubble(idleLines[Math.floor(Math.random()*idleLines.length)],3000),30000);
+    setBubble("자동 모드 켰어~ 주기적으로 말 걸게! ⚡");
+  } else {
+    autoBtn.textContent='⏱ 자동감시 OFF'; autoBtn.classList.remove('on');
+    clearInterval(autoScanInterval);
+    setBubble("자동 모드 껐어!", 2000);
+  }
+}
+
+// 대화
+msgInput.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+
+async function send() {
+  const text=msgInput.value.trim(); if(!text) return;
+  if(!apiKey){document.getElementById('setup').classList.add('show');return;}
+  msgInput.value=''; sendBtn.disabled=true;
+  setEmotion('thinking'); setBubble("생각 중...",0);
+
+  history.push({role:'user',content:text});
+  if(history.length>40) history=history.slice(-40);
+  localStorage.setItem('miku_history',JSON.stringify(history));
+
+  const pending=schedules.filter(s=>!s.done);
+  const schCtx=pending.length?`\n일정: ${pending.map(s=>s.time?`${s.time} ${s.text}`:s.text).join(', ')}`:'';
+
+  try {
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-6', max_tokens:300,
+        tools:[{type:'web_search_20250305',name:'web_search'}],
+        system:`너는 하츠네 미쿠 스타일의 AI 비서야. 밝고 귀엽고 똑똑해.
+주인님 이름은 "${userName}"이야. 항상 ${userName}이라고 불러줘.
+날씨, 뉴스 등 실시간 정보는 웹 검색 써줘.
+말투: 반말, 짧고 귀엽게, 이모지 가끔. 답변: 2~3문장.
+감정: [happy][surprised][thinking] 중 하나 앞에 붙여. 평소엔 생략.
+한국어 답변 후 [JP]일본어번역[/JP] 붙여줘.${schCtx}`,
+        messages:history
+      })
+    });
+    const data=await res.json();
+    let reply=''; if(data.content) for(const b of data.content) if(b.type==='text') reply+=b.text;
+    reply=reply.trim()||'오류났어...';
+    history.push({role:'assistant',content:reply}); localStorage.setItem('miku_history',JSON.stringify(history));
+
+    const em=reply.match(/^\[(happy|surprised|thinking)\]\s*/);
+    let emotion=em?em[1]:'talking'; if(em) reply=reply.replace(em[0],'').trim();
+    if(reply.includes('!')||reply.includes('ㅋ')) emotion='happy';
+
+    const jp=reply.match(/\[JP\]([\s\S]*?)(\[\/JP\]|$)/);
+    const kr=reply.replace(/\[JP\][\s\S]*?(\[\/JP\]|$)/,'').trim();
+
+    setEmotion(emotion); setBubble(kr,0);
+    if(jp) speak(jp[1].trim());
+
+    setTimeout(()=>{setEmotion('idle');bubble.classList.remove('active');},Math.max(3000,kr.length*70));
+  } catch { setEmotion('idle'); setBubble("네트워크 오류났어 🙏",3000); }
+
+  sendBtn.disabled=false; msgInput.focus();
+}
+
+// 서비스워커
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
